@@ -8,6 +8,28 @@ El proyecto sigue [versionado semántico](https://semver.org/lang/es/) simplific
 
 La versión se escribe **solo en `package.json`**; la app la muestra sola (barra superior y pantalla de inicio).
 
+## 0.4.0 — PNJ múltiples, fondos y niebla de guerra
+
+- **PNJ con varias copias:** en la sección PNJ, el botón **Agregar al tablero** crea una copia nueva cada vez
+  (Goblin 1, Goblin 2…). Cada copia se maneja sola en **Tokens Activos**: se mueve, se marca **Muerto** y se **Quita** sin afectar a las demás.
+  El PNJ de la lista queda como plantilla.
+- **Fondos:** nueva sección **Fondos** en el panel del director para subir mapas (se reducen solos a 2400 px, JPEG).
+  Se pueden tener varios y elegir cuál **Usar**.
+- **Niebla de guerra:** al poner un fondo, los jugadores lo ven **tapado en negro**; el director lo ve con **60 % de transparencia**.
+- **Goma de niebla:** herramienta del director (4 tamaños) que borra **solo la niebla**, nunca el dibujo ni el fondo.
+  Los jugadores ven cómo se destapa en vivo. Tiene **Deshacer** y **Tapar todo**.
+- Cada fondo recuerda su propia niebla; un fondo nuevo nace completamente tapado.
+- La niebla tapa a los PNJ (los jugadores no los ven mientras estén en zona tapada); los tokens de los jugadores siempre se ven.
+- La versión de la app ahora sale solo de `package.json` (como indicaba este documento).
+- **Base de datos:** hay que volver a ejecutar `supabase/schema.sql` (no borra datos; los PNJ de la 0.3.0 pasan a ser plantillas
+  y los que estaban en el tablero conservan una copia). También crea el almacenamiento `fondos` para las imágenes.
+
+## 0.3.0 — PNJ y tokens muertos
+
+- Sección **PNJ** debajo del tablero: el director crea personajes propios (nombre e imagen) que solo él maneja.
+- **Tokens Activos** (antes "Jugadores"): lista de lo que hay en el tablero, con **Quitar** (PNJ) / **Ocultar** (jugadores) y **Muerto**, que tacha el token con una X roja.
+- Pantalla del director reorganizada: Estado sube a la barra superior, Dibujo arriba y Acceso al final.
+
 ## 0.2.1 — Corrección del SQL
 
 - `schema.sql` ya no falla con `column "board_id" does not exist` si en Supabase había quedado una tabla `players` de un intento anterior: la reemplaza.

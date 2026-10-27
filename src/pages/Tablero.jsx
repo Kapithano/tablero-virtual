@@ -4,7 +4,10 @@ import { supabase, configFaltante } from '../lib/supabase.js'
 import { nombreCanal } from '../lib/drawing.js'
 import BoardCanvas from '../components/BoardCanvas.jsx'
 import TokenLayer from '../components/TokenLayer.jsx'
+import FogLayer from '../components/FogLayer.jsx'
 import { procesarAvatar } from '../lib/avatar.js'
+import { OPACIDAD_NIEBLA_JUGADOR } from '../lib/fog.js'
+import { urlFondo } from '../lib/fondos.js'
 import { crearIdentidad, leerIdentidad, upsertJugador, estiloAvatar, inicial } from '../lib/jugadores.js'
 import { APP_VERSION } from '../lib/version.js'
 
@@ -45,6 +48,9 @@ export default function Tablero() {
   const [trazos, setTrazos] = useState([])
   const [enVivo, setEnVivo] = useState({})
   const [jugadores, setJugadores] = useState([])
+  const [fondoPath, setFondoPath] = useState(null)
+  const [niebla, setNiebla] = useState([])
+  const [nieblaVivo, setNieblaVivo] = useState({})
   const [miId, setMiId] = useState(null)
   const [nombreForm, setNombreForm] = useState('')
   const [avatarNuevo, setAvatarNuevo] = useState(undefined) // undefined = sin cambios, '' = quitar
@@ -84,6 +90,9 @@ export default function Tablero() {
       setNombre(data.name || '')
       setTrazos(data.strokes || [])
       setEnVivo({})
+      setFondoPath(data.background || null)
+      setNiebla(data.fog || [])
+      setNieblaVivo({})
       const lista = data.players || []
       setJugadores(lista)
       miIdRef.current = ident?.id ?? null
@@ -131,6 +140,28 @@ export default function Tablero() {
       .on('broadcast', { event: 'clear' }, () => {
         setTrazos([])
         setEnVivo({})
+      })
+      // Niebla de guerra: el director destapa zonas con la goma
+      .on('broadcast', { event: 'fog-live' }, ({ payload }) => {
+        setNieblaVivo((prev) => ({ ...prev, [payload.id]: payload }))
+      })
+      .on('broadcast', { event: 'fog-stroke' }, ({ payload }) => {
+        setNieblaVivo((prev) => {
+          const { [payload.id]: _quitado, ...resto } = prev
+          return resto
+        })
+        setNiebla((prev) => (prev.some((t) => t.id === payload.id) ? prev : [...prev, payload]))
+      })
+      .on('broadcast', { event: 'fog-undo' }, ({ payload }) => {
+        setNiebla((prev) => prev.filter((t) => t.id !== payload.id))
+      })
+      .on('broadcast', { event: 'fog-clear' }, () => {
+        setNiebla([])
+        setNieblaVivo({})
+      })
+      // El director puso, cambió o quitó el fondo: se vuelve a pedir el estado del tablero
+      .on('broadcast', { event: 'background' }, () => {
+        entrar(codigoOk, true)
       })
       .on('broadcast', { event: 'player' }, ({ payload }) => {
         // Un token ajeno que se oculta desaparece; el mío siempre lo veo (aunque esté oculto)
@@ -409,9 +440,32 @@ export default function Tablero() {
         </aside>
 
         <main className="stage">
-          <BoardCanvas strokes={trazos} live={Object.values(enVivo)} canDraw={false} tool={{}}>
+          <BoardCanvas
+            strokes={trazos}
+            live={Object.values(enVivo)}
+            canDraw={false}
+            tool={{}}
+            fondo={urlFondo(supabase, fondoPath)}
+          >
+            {/* Capas, de abajo hacia arriba: PNJ, niebla, jugadores.
+                La niebla tapa a los PNJ, pero los tokens de los jugadores siempre se ven. */}
             <TokenLayer
-              tokens={jugadores}
+              clase="capa-pnj"
+              tokens={jugadores.filter((j) => j.is_npc)}
+              canMove={puedeMover}
+              onLive={alMoverEnVivo}
+              onCommit={alSoltarToken}
+            />
+            {fondoPath && (
+              <FogLayer
+                strokes={niebla}
+                live={Object.values(nieblaVivo)}
+                opacity={OPACIDAD_NIEBLA_JUGADOR}
+              />
+            )}
+            <TokenLayer
+              clase="capa-jugadores"
+              tokens={jugadores.filter((j) => !j.is_npc)}
               canMove={puedeMover}
               onLive={alMoverEnVivo}
               onCommit={alSoltarToken}

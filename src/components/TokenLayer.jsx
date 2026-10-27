@@ -9,9 +9,11 @@ import { estiloAvatar, inicial } from '../lib/jugadores.js'
  * - canMove(token): true si quien mira puede mover/arrastrar ese token
  * - onLive(id, x, y): mientras se arrastra (limitado en frecuencia)
  * - onCommit(id, x, y): al soltar el token
+ * - clase: clases extra de la capa (0.4.0: los PNJ van en una capa debajo de la
+ *   niebla y los jugadores en otra por encima; ver styles.css)
  * El nombre aparece al pasar el cursor (ver .token::after en styles.css).
  */
-export default function TokenLayer({ tokens, canMove, onLive, onCommit }) {
+export default function TokenLayer({ tokens, canMove, onLive, onCommit, clase = '' }) {
   const capa = useRef(null)
   const arrastre = useRef(null) // { id, dx, dy, x, y }
   const ultimoEnvio = useRef(0)
@@ -57,7 +59,7 @@ export default function TokenLayer({ tokens, canMove, onLive, onCommit }) {
   }
 
   return (
-    <div className="token-layer" ref={capa}>
+    <div className={`token-layer ${clase}`} ref={capa}>
       {tokens.map((t) => {
         const enArrastre = moviendo && moviendo.id === t.id
         const x = enArrastre ? moviendo.x : t.x

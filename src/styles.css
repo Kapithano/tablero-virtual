@@ -316,6 +316,7 @@ label {
   overflow: hidden;
 }
 .board-canvas {
+  position: relative; /* por encima del fondo */
   width: 100%;
   height: 100%;
   display: block;
@@ -581,6 +582,107 @@ label {
 .token-x .x-roja {
   stroke: #dc2626;
   stroke-width: 11;
+}
+
+/* ---------- 0.4.0: fondos, niebla de guerra y capas ---------- */
+.board-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+}
+/* Capas del tablero, de abajo hacia arriba:
+   fondo → dibujo → PNJ (1) → niebla (2) → jugadores (3) → aro de la goma (4).
+   Cada capa crea su propio nivel, así la niebla tapa a los PNJ pero no a los jugadores. */
+.token-layer.capa-pnj {
+  z-index: 1;
+}
+.fog-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 2;
+  pointer-events: none; /* deja pasar el lápiz y los tokens, salvo con la goma activa */
+  touch-action: none;
+}
+.fog-layer.borrando {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+.token-layer.capa-jugadores {
+  z-index: 3;
+}
+.fog-aro {
+  position: absolute;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+  z-index: 4;
+}
+/* con la goma activa, los tokens no estorban */
+.borrando-niebla .token {
+  pointer-events: none;
+}
+
+.nombre-txt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.npc-list {
+  grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+}
+.full-file {
+  display: block;
+  text-align: center;
+  padding: 9px 12px;
+}
+.fondo-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.fondo-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fondo-item .btn {
+  margin-top: 0;
+}
+.fondo-item .player-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fondo-item.en-uso .player-name {
+  font-weight: 700;
+}
+.fondo-mini {
+  width: 52px;
+  height: 30px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background-color: #111;
+  background-size: cover;
+  background-position: center;
 }
 
 /* ---------- celulares y pantallas angostas ---------- */

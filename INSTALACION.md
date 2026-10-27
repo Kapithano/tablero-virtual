@@ -108,6 +108,8 @@ Si más adelante cambiás o corregís una variable, tenés que hacer un **Redepl
 2. Apretá **Activar**.
 3. En **Acceso**, copiá el **enlace** y el **código** y mandáselos a tus jugadores.
 4. Dibujá. Todo se guarda: si recargás, el dibujo sigue ahí.
+5. **Fondos y niebla (0.4.0):** en **Fondos** apretá **Subir fondo**. El mapa queda tapado en negro para los jugadores. Activá la **Goma de niebla** y pasala por el tablero para ir destapando zonas.
+6. **PNJ:** creá el PNJ una vez en la sección PNJ y apretá **Agregar al tablero** tantas veces como copias necesites; cada copia se maneja aparte en **Tokens Activos**.
 
 **Jugadores**
 

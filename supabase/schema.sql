@@ -1,9 +1,9 @@
 -- =====================================================================
--- Tablero Virtual - Versión 0.3.0 (PNJ y tokens muertos)
+-- Tablero Virtual - Versión 0.4.0 (PNJ múltiples, fondos y niebla de guerra)
 -- Pegar completo en Supabase > SQL Editor > New query > Run
 --
 -- Es seguro volver a ejecutarlo: sirve para instalar desde cero y también
--- para actualizar una instalación 0.1.x o 0.2.x a 0.3.0 (no borra tus datos).
+-- para actualizar una instalación 0.1.x, 0.2.x o 0.3.x a 0.4.0 (no borra tus datos).
 -- =====================================================================
 
 create extension if not exists pgcrypto;
@@ -81,6 +81,63 @@ create index if not exists players_board_idx on public.players(board_id, created
 alter table public.players add column if not exists is_npc boolean not null default false;
 alter table public.players add column if not exists dead   boolean not null default false;
 
+-- 0.4.0: un PNJ de la lista pasa a ser una PLANTILLA (is_template = true, nunca
+-- visible para los jugadores). Cada vez que el director lo agrega al tablero se
+-- crea una INSTANCIA nueva (is_npc = true, template_id = la plantilla), que se
+-- mueve, se mata y se quita de forma independiente.
+do $$
+begin
+  if not exists (
+    select 1 from information_schema.columns
+     where table_schema = 'public' and table_name = 'players' and column_name = 'is_template'
+  ) then
+    alter table public.players add column is_template boolean not null default false;
+    alter table public.players add column template_id uuid references public.players(id) on delete set null;
+
+    -- Los PNJ que estaban en el tablero en la 0.3.0 conservan una instancia...
+    insert into public.players
+      (id, board_id, secret_hash, name, avatar, x, y, visible, is_npc, dead, template_id)
+    select gen_random_uuid(), board_id, '', name, avatar, x, y, true, true, dead, id
+      from public.players
+     where is_npc and visible;
+
+    -- ...y los originales pasan a ser plantillas de la lista PNJ.
+    update public.players
+       set is_template = true, visible = false, dead = false
+     where is_npc and template_id is null;
+  end if;
+end $$;
+
+-- 0.4.0: fondos del tablero y niebla de guerra.
+-- Cada fondo es una imagen guardada en Storage (bucket "fondos"); acá se anota
+-- su ubicación. La niebla se guarda como los trazos de borrado de la goma:
+-- el fondo nace tapado en negro y cada trazo destapa una zona.
+create table if not exists public.backgrounds (
+  id         uuid primary key default gen_random_uuid(),
+  board_id   uuid not null references public.boards(id) on delete cascade,
+  path       text not null,
+  name       text not null default 'Fondo',
+  created_at timestamptz not null default now(),
+  constraint backgrounds_name_len check (char_length(name) between 1 and 60),
+  constraint backgrounds_path_ok  check (path ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}[.]jpg$')
+);
+
+create index if not exists backgrounds_board_idx on public.backgrounds(board_id, created_at);
+
+-- El fondo que está puesto en el tablero (null = tablero sin fondo)
+alter table public.boards
+  add column if not exists background_id uuid references public.backgrounds(id) on delete set null;
+
+create table if not exists public.fog_strokes (
+  id            bigint generated always as identity primary key,
+  board_id      uuid not null references public.boards(id) on delete cascade,
+  background_id uuid not null references public.backgrounds(id) on delete cascade,
+  data          jsonb not null,
+  created_at    timestamptz not null default now()
+);
+
+create index if not exists fog_strokes_idx on public.fog_strokes(board_id, background_id, id);
+
 -- ---------------------------------------------------------------------
 -- Seguridad (RLS): solo el dueño toca las tablas directamente.
 -- Los jugadores NO leen ni escriben las tablas: usan funciones que
@@ -89,6 +146,8 @@ alter table public.players add column if not exists dead   boolean not null defa
 alter table public.boards  enable row level security;
 alter table public.strokes enable row level security;
 alter table public.players enable row level security;
+alter table public.backgrounds enable row level security;
+alter table public.fog_strokes enable row level security;
 
 drop policy if exists boards_dueno on public.boards;
 create policy boards_dueno on public.boards
@@ -120,6 +179,62 @@ create policy players_dueno on public.players
     where b.id = players.board_id and b.owner_id = auth.uid()
   ));
 
+
+drop policy if exists backgrounds_dueno on public.backgrounds;
+create policy backgrounds_dueno on public.backgrounds
+  for all
+  using (exists (
+    select 1 from public.boards b
+    where b.id = backgrounds.board_id and b.owner_id = auth.uid()
+  ))
+  with check (exists (
+    select 1 from public.boards b
+    where b.id = backgrounds.board_id and b.owner_id = auth.uid()
+  ));
+
+drop policy if exists fog_strokes_dueno on public.fog_strokes;
+create policy fog_strokes_dueno on public.fog_strokes
+  for all
+  using (exists (
+    select 1 from public.boards b
+    where b.id = fog_strokes.board_id and b.owner_id = auth.uid()
+  ))
+  with check (exists (
+    select 1 from public.boards b
+    where b.id = fog_strokes.board_id and b.owner_id = auth.uid()
+  ));
+
+-- ---------------------------------------------------------------------
+-- Storage: bucket público "fondos" (los jugadores ven la imagen por su
+-- dirección, que lleva ids al azar). Solo el dueño del tablero puede subir
+-- o borrar archivos dentro de la carpeta con el id de su tablero.
+-- ---------------------------------------------------------------------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('fondos', 'fondos', true, 6291456, array['image/jpeg'])
+on conflict (id) do update
+  set public = true,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists fondos_dueno on storage.objects;
+create policy fondos_dueno on storage.objects
+  for all
+  to authenticated
+  using (
+    bucket_id = 'fondos'
+    and exists (
+      select 1 from public.boards b
+      where b.id::text = (storage.foldername(name))[1] and b.owner_id = auth.uid()
+    )
+  )
+  with check (
+    bucket_id = 'fondos'
+    and exists (
+      select 1 from public.boards b
+      where b.id::text = (storage.foldername(name))[1] and b.owner_id = auth.uid()
+    )
+  );
+
 -- ---------------------------------------------------------------------
 -- Funciones auxiliares (internas)
 -- ---------------------------------------------------------------------
@@ -144,7 +259,8 @@ as $$
     'x', p.x,
     'y', p.y,
     'visible', p.visible,
-    'dead', p.dead
+    'dead', p.dead,
+    'is_npc', p.is_npc
   )
 $$;
 
@@ -157,7 +273,7 @@ revoke all on function public.player_json(public.players) from public;
 -- Estados: ok | not_found | bad_code | inactive
 -- (se valida el código antes que el estado, así "inactive" implica
 --  que el código era correcto)
--- Los tokens ocultos solo se devuelven a su dueño.
+-- Los tokens ocultos solo se devuelven a su dueño; las plantillas de PNJ nunca.
 -- ---------------------------------------------------------------------
 drop function if exists public.join_board(uuid, text);
 
@@ -201,7 +317,19 @@ begin
       (select jsonb_agg(public.player_json(p) order by p.created_at, p.id)
          from public.players p
         where p.board_id = b.id
+          and not p.is_template
           and (p.visible or (p.id = p_player and p.secret_hash = h))),
+      '[]'::jsonb
+    ),
+    -- fondo actual (ubicación en Storage) y los trazos de la goma de niebla
+    'background', (
+      select bg.path from public.backgrounds bg
+       where bg.id = b.background_id and bg.board_id = b.id
+    ),
+    'fog', coalesce(
+      (select jsonb_agg(f.data order by f.id)
+         from public.fog_strokes f
+        where f.board_id = b.id and f.background_id = b.background_id),
       '[]'::jsonb
     )
   );
