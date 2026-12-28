@@ -171,6 +171,13 @@ export default function Tablero() {
           setJugadores((prev) => upsertJugador(prev, payload))
         }
       })
+      // El director quitó un token del tablero
+      .on('broadcast', { event: 'remove' }, ({ payload }) => {
+        setJugadores((prev) => prev.filter((j) => j.id !== payload.id))
+        if (payload.id === miIdRef.current) {
+          setAvisoPersonaje('El director quitó tu token. Podés crearlo de nuevo.')
+        }
+      })
       .on('broadcast', { event: 'move' }, ({ payload }) => {
         setJugadores((prev) =>
           prev.map((j) => (j.id === payload.id ? { ...j, x: payload.x, y: payload.y } : j))

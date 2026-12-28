@@ -8,6 +8,13 @@ El proyecto sigue [versionado semántico](https://semver.org/lang/es/) simplific
 
 La versión se escribe **solo en `package.json`**; la app la muestra sola (barra superior y pantalla de inicio).
 
+## 0.5.0 — Quitar cualquier token
+
+- En **Tokens Activos**, todos los tokens (PNJ y jugadores) tienen un botón **Quitar** con un tacho de basura:
+  saca el token del tablero y de la lista.
+- Al quitar un jugador se pide confirmación. El jugador ve un aviso y puede volver a crear su token.
+- **Base de datos:** no hace falta volver a ejecutar el SQL.
+
 ## 0.4.0 — PNJ múltiples, fondos y niebla de guerra
 
 - **PNJ con varias copias:** en la sección PNJ, el botón **Agregar al tablero** crea una copia nueva cada vez

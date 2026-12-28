@@ -21,6 +21,24 @@ const GROSORES = [
   { etiqueta: 'Extra', valor: 24 },
 ]
 
+function IconoTacho() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5" />
+    </svg>
+  )
+}
+
 export default function Admin() {
   const [session, setSession] = useState(null)
   const [listo, setListo] = useState(false)
@@ -397,15 +415,18 @@ function Panel({ user }) {
     avisarToken(data)
   }
 
-  // Quitar una copia del tablero: se borra ella sola, las demás y la plantilla siguen
-  const quitarInstancia = async (j) => {
+  // Quitar un token del tablero y de "Tokens Activos". En una copia de PNJ se borra
+  // ella sola (las demás y la plantilla siguen). En un jugador se borra su token y,
+  // si quiere volver, lo crea de nuevo desde su pantalla.
+  const quitarToken = async (j) => {
+    if (!j.is_npc && !window.confirm(`¿Quitar a "${j.name}"? Va a tener que crear su token de nuevo.`)) return
     const { error } = await supabase.from('players').delete().eq('id', j.id).eq('board_id', board.id)
     if (error) {
-      setAviso('No se pudo quitar el PNJ del tablero.')
+      setAviso('No se pudo quitar el token.')
       return
     }
     setJugadores((prev) => prev.filter((p) => p.id !== j.id))
-    enviar('player', { id: j.id, visible: false })
+    enviar('remove', { id: j.id })
   }
 
   const eliminarPlantilla = async (t) => {
@@ -727,7 +748,7 @@ function Panel({ user }) {
             ) : (
               <ul className="player-list">
                 {tokensActivos.map((j) => (
-                  <li key={j.id} className={`player-item ${j.visible ? '' : 'oculto'} ${j.dead ? 'muerto' : ''}`}>
+                  <li key={j.id} className={`player-item token-activo ${j.visible ? '' : 'oculto'} ${j.dead ? 'muerto' : ''}`}>
                     <div className="avatar-bg" style={estiloAvatar(j)}>
                       {!j.avatar && inicial(j.name)}
                     </div>
@@ -736,17 +757,21 @@ function Panel({ user }) {
                       {j.is_npc && <span className="tag-pnj">PNJ</span>}
                     </span>
                     <div className="item-actions">
-                      {j.is_npc ? (
-                        <button className="btn small-btn" onClick={() => quitarInstancia(j)}>
-                          Quitar
-                        </button>
-                      ) : (
+                      {!j.is_npc && (
                         <button className="btn small-btn" onClick={() => alternarToken(j)}>
                           {j.visible ? 'Ocultar' : 'Mostrar'}
                         </button>
                       )}
                       <button className="btn small-btn danger" onClick={() => alternarMuerto(j)}>
                         {j.dead ? 'Revivir' : 'Muerto'}
+                      </button>
+                      <button
+                        className="btn small-btn btn-quitar"
+                        onClick={() => quitarToken(j)}
+                        title={`Quitar a ${j.name} del tablero`}
+                      >
+                        <IconoTacho />
+                        Quitar
                       </button>
                     </div>
                   </li>
